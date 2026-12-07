@@ -11,3 +11,14 @@ wheels/
 
 # macOS
 .DS_Store
+
+# XPU-Pilot runtime directories
+resources/
+data/
+logs/
+configs/settings.yaml
+
+# Frontend build & dependencies
+web/node_modules/
+web/dist/
+src/xpu_pilot/web_dist/

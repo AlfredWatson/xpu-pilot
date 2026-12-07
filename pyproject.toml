@@ -1,7 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "xpu-pilot"
 version = "0.1.0"
-description = "Add your description here"
+description = "Cross-platform Docker model deployment and service pilot across local and SSH hosts"
 readme = "README.md"
-requires-python = ">=3.14"
-dependencies = []
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "typer>=0.13.0",
+    "rich>=13.9.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.6.0",
+    "ruamel.yaml>=0.18.6",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "aiosqlite>=0.20.0",
+    "asyncssh>=2.18.0",
+    "cryptography>=43.0.0",
+    "httpx[socks]>=0.28.0",
+    "huggingface-hub>=0.26.0",
+]
+
+[project.scripts]
+xpu-pilot = "xpu_pilot.cli.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/xpu_pilot"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "respx>=0.21.1",
+    "ruff>=0.8.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008", "E501"]
