@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
+from xpu_pilot.api.ws_utils import run_until_ws_disconnect
 from xpu_pilot.configs.global_settings import RegistryAuthConfig
 from xpu_pilot.services.context import AppContext
 
@@ -50,10 +51,14 @@ async def ws_events(websocket: WebSocket) -> None:
     await websocket.accept()
     ctx: AppContext = websocket.app.state.ctx
     q = ctx.task_engine.subscribe()
-    try:
+
+    async def _pump_events() -> None:
         while True:
             ev = await q.get()
             await websocket.send_json(ev)
+
+    try:
+        await run_until_ws_disconnect(websocket, _pump_events())
     except WebSocketDisconnect:
         pass
     finally:
@@ -72,6 +77,9 @@ class UpdateSettingsRequest(BaseModel):
     hf_token: str | None = None
     modelscope_endpoint: str | None = None
     modelscope_token: str | None = None
+    monitor_fast_interval_sec: float | None = None
+    monitor_medium_interval_sec: float | None = None
+    monitor_slow_interval_sec: float | None = None
     new_registry_auth: dict | None = None
 
 
@@ -117,6 +125,12 @@ async def update_settings(body: UpdateSettingsRequest, request: Request) -> dict
         s.modelscope_endpoint = body.modelscope_endpoint
     if body.modelscope_token:
         s.modelscope_token_encrypted = ctx.secret_box.encrypt(body.modelscope_token)
+    if body.monitor_fast_interval_sec is not None:
+        s.monitor_fast_interval_sec = max(1.0, float(body.monitor_fast_interval_sec))
+    if body.monitor_medium_interval_sec is not None:
+        s.monitor_medium_interval_sec = max(3.0, float(body.monitor_medium_interval_sec))
+    if body.monitor_slow_interval_sec is not None:
+        s.monitor_slow_interval_sec = max(15.0, float(body.monitor_slow_interval_sec))
     if body.new_registry_auth:
         reg = body.new_registry_auth["registry"]
         s.registry_auths = [a for a in s.registry_auths if a.registry != reg]

@@ -37,7 +37,14 @@ def test_scaffold_new_plan_and_change_in_sandbox(tmp_path: Path) -> None:
 
     assert tracker.validate_docs_system(tmp_path) == []
 
-    # 1. Scaffold Plan 0003 + Progress 0003
+    # 1. Scaffold next Plan + Progress dynamically
+    existing_nums = [
+        int(m.group(1))
+        for p in (tmp_path / "docs" / "plans").glob("*.md")
+        if (m := tracker.PLAN_FILE_RE.match(p.name))
+    ]
+    next_id = f"{(max(existing_nums) + 1) if existing_nums else 1:04d}"
+
     plan_path, prog_path = tracker.scaffold_new_plan(
         tmp_path,
         slug="cli-tunnel-and-model-pull",
@@ -45,8 +52,8 @@ def test_scaffold_new_plan_and_change_in_sandbox(tmp_path: Path) -> None:
         status="In Progress",
         today="2026-12-09",
     )
-    assert plan_path.name == "0003-cli-tunnel-and-model-pull.md"
-    assert prog_path.name == "0003-cli-tunnel-and-model-pull.md"
+    assert plan_path.name == f"{next_id}-cli-tunnel-and-model-pull.md"
+    assert prog_path.name == f"{next_id}-cli-tunnel-and-model-pull.md"
     assert tracker.validate_docs_system(tmp_path) == []
 
     # 2. If marked Completed while leaving '- [ ]' unchecked, validation must catch it
@@ -73,13 +80,13 @@ def test_scaffold_new_plan_and_change_in_sandbox(tmp_path: Path) -> None:
     )
     assert tracker.validate_docs_system(tmp_path) == []
 
-    # 4. Scaffold two change records on the same day (one linked to 0003, one standalone fix)
+    # 4. Scaffold two change records on the same day (one linked to next_id, one standalone fix)
     chg1 = tracker.scaffold_new_change(
         tmp_path,
         slug="add-cli-tunnel-cmd",
         change_type="feat",
         title="新增 xpu-pilot tunnel 与 model pull CLI 子命令",
-        plan_id="0003",
+        plan_id=next_id,
         today="2026-12-09",
     )
     chg2 = tracker.scaffold_new_change(

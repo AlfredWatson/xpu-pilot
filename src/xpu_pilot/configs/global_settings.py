@@ -37,6 +37,9 @@ class GlobalSettings(BaseModel):
     modelscope_endpoint: str = "https://modelscope.cn"
     modelscope_token_encrypted: str | None = None
     web_access_token_encrypted: str | None = None
+    monitor_fast_interval_sec: float = Field(default=3.0, ge=1.0)
+    monitor_medium_interval_sec: float = Field(default=10.0, ge=3.0)
+    monitor_slow_interval_sec: float = Field(default=90.0, ge=15.0)
     engine_image_rules: dict[str, list[str]] = Field(
         default_factory=lambda: {
             "vllm-ascend": ["vllm-ascend", "vllm_ascend"],

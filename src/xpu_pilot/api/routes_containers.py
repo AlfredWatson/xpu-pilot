@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisco
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from xpu_pilot.api.ws_utils import run_until_ws_disconnect
 from xpu_pilot.services.context import AppContext
 
 router = APIRouter(prefix="/api/containers", tags=["containers"])
@@ -89,9 +90,13 @@ async def export_logs(instance_id: str, request: Request) -> FileResponse:
 async def ws_container_logs(websocket: WebSocket, instance_id: str, tail: int = 200) -> None:
     await websocket.accept()
     ctx: AppContext = websocket.app.state.ctx
-    try:
+
+    async def _stream() -> None:
         async for line in ctx.containers.stream_logs(instance_id, tail=tail, follow=True):
             await websocket.send_text(line)
+
+    try:
+        await run_until_ws_disconnect(websocket, _stream())
     except WebSocketDisconnect:
         pass
     except Exception as exc:

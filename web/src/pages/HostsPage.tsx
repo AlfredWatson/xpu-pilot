@@ -1,6 +1,31 @@
-import { useEffect, useState } from 'react'
-import { Plus, RefreshCw, Server, Terminal, Trash2, Upload } from 'lucide-react'
-import { api, HostItem, SSHCandidate } from '../api/client'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Columns2,
+  Pin,
+  PinOff,
+  Plus,
+  RefreshCw,
+  Rows2,
+  Server,
+  Terminal,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import { api, HostItem, HostTelemetrySnapshot, SSHCandidate } from '../api/client'
+import { HostDetailCard, TelemetryHistory } from '../components/HostDetailCard'
+
+const PINNED_STORAGE_KEY = 'xpu_pilot_pinned_hosts'
+
+function loadPinnedHosts(): string[] {
+  try {
+    const raw = localStorage.getItem(PINNED_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
 
 export function HostsPage() {
   const [hosts, setHosts] = useState<HostItem[]>([])
@@ -24,6 +49,17 @@ export function HostsPage() {
   })
   const [error, setError] = useState<string | null>(null)
 
+  const [pinnedIds, setPinnedIds] = useState<string[]>(loadPinnedHosts)
+  const [activeHostId, setActiveHostId] = useState<string | null>(null)
+  const [twoColLayout, setTwoColLayout] = useState(false)
+  const [pageVisible, setPageVisible] = useState(() =>
+    typeof document !== 'undefined' ? document.visibilityState !== 'hidden' : true,
+  )
+  const [telemetryMap, setTelemetryMap] = useState<Record<string, HostTelemetrySnapshot>>({})
+  const [historyMap, setHistoryMap] = useState<Record<string, TelemetryHistory>>({})
+
+  const wsRef = useRef<WebSocket | null>(null)
+
   const refresh = async () => {
     setLoading(true)
     try {
@@ -38,6 +74,146 @@ export function HostsPage() {
   useEffect(() => {
     void refresh()
   }, [])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(pinnedIds))
+    } catch {
+      /* ignore */
+    }
+  }, [pinnedIds])
+
+  useEffect(() => {
+    const onVis = () => setPageVisible(document.visibilityState !== 'hidden')
+    document.addEventListener('visibilitychange', onVis)
+    return () => document.removeEventListener('visibilitychange', onVis)
+  }, [])
+
+  const hostIdsSet = useMemo(() => new Set(hosts.map((h) => h.id)), [hosts])
+
+  const monitoredHostIds = useMemo(() => {
+    const validPinned = pinnedIds.filter((id) => hostIdsSet.has(id))
+    const list = [...validPinned]
+    if (activeHostId && hostIdsSet.has(activeHostId) && !list.includes(activeHostId)) {
+      list.push(activeHostId)
+    }
+    return list
+  }, [pinnedIds, activeHostId, hostIdsSet])
+
+  const monitoredKey = monitoredHostIds.join(',')
+
+  // Demand-driven WebSocket: only connect when at least 1 detail card is open/pinned & tab visible
+  useEffect(() => {
+    if (monitoredHostIds.length === 0 || !pageVisible) {
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
+      return
+    }
+
+    const sendSubscribe = (ws: WebSocket, ids: string[]) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: 'subscribe', host_ids: ids }))
+      }
+    }
+
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      sendSubscribe(wsRef.current, monitoredHostIds)
+      return
+    }
+
+    if (wsRef.current && wsRef.current.readyState === WebSocket.CONNECTING) {
+      return
+    }
+
+    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const ws = new WebSocket(`${proto}//${window.location.host}/api/hosts/ws/monitor`)
+    wsRef.current = ws
+
+    ws.onopen = () => {
+      const currentIds = monitoredKey ? monitoredKey.split(',') : []
+      sendSubscribe(ws, currentIds)
+    }
+
+    ws.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data)
+        if (msg.type === 'telemetry' && msg.host_id && msg.snapshot) {
+          const hid = String(msg.host_id)
+          const snap = msg.snapshot as HostTelemetrySnapshot
+          setTelemetryMap((prev) => ({ ...prev, [hid]: snap }))
+
+          setHistoryMap((prev) => {
+            const cur = prev[hid] || { cpu: [], gpuUtil: {} }
+            const nextCpu =
+              msg.tier === 'medium' && snap.host_resources?.cpu_usage_pct !== null && snap.host_resources?.cpu_usage_pct !== undefined
+                ? [...cur.cpu.slice(-23), snap.host_resources.cpu_usage_pct]
+                : cur.cpu
+
+            let nextGpu = cur.gpuUtil
+            if (msg.tier === 'fast' || msg.tier === 'snapshot') {
+              nextGpu = { ...cur.gpuUtil }
+              for (const xpu of snap.xpu_summaries || []) {
+                if (!xpu.available) continue
+                for (const dev of xpu.devices) {
+                  if (dev.utilization_pct !== null && dev.utilization_pct !== undefined) {
+                    const k = `${dev.vendor}:${dev.index}`
+                    nextGpu[k] = [...(nextGpu[k] || []).slice(-23), dev.utilization_pct]
+                  }
+                }
+              }
+            }
+
+            return { ...prev, [hid]: { cpu: nextCpu, gpuUtil: nextGpu } }
+          })
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+
+    ws.onclose = () => {
+      if (wsRef.current === ws) {
+        wsRef.current = null
+      }
+    }
+  }, [monitoredKey, pageVisible])
+
+  // Close WS unconditionally when leaving HostsPage
+  useEffect(() => {
+    return () => {
+      if (wsRef.current) {
+        wsRef.current.close()
+        wsRef.current = null
+      }
+    }
+  }, [])
+
+  const handleRefreshTiers = (hostId: string, tiers: string[]) => {
+    const ws = wsRef.current
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: 'refresh', host_id: hostId, tiers }))
+    } else {
+      void api.getHostTelemetry(hostId, tiers.join(',')).then((snap) => {
+        setTelemetryMap((prev) => ({ ...prev, [hostId]: snap }))
+      })
+    }
+  }
+
+  const togglePin = (hostId: string) => {
+    setPinnedIds((prev) => {
+      if (prev.includes(hostId)) {
+        return prev.filter((id) => id !== hostId)
+      }
+      return [...prev, hostId]
+    })
+  }
+
+  const handleRowClick = (hostId: string) => {
+    if (pinnedIds.includes(hostId)) return
+    setActiveHostId((prev) => (prev === hostId ? null : hostId))
+  }
 
   const handleProbe = async (hostId: string) => {
     setProbingId(hostId)
@@ -102,8 +278,10 @@ export function HostsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-white">节点与算力大盘</h1>
-          <p className="text-sm text-slate-400">自动探测本机与 SSH 服务器 OS（含银河麒麟）、架构、Docker 及 NVIDIA/昇腾算力卡</p>
+          <h1 className="text-xl font-semibold text-white">节点与算力监控</h1>
+          <p className="text-sm text-slate-400">
+            点击主机行查看实时详情，支持固定多台服务器组成监控看板；未展开详情卡片时零后台轮巡
+          </p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -129,139 +307,205 @@ export function HostsPage() {
         </div>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {hosts.map((h) => {
-          const snap = h.probe_snapshot
-          const sys = snap?.system
-          const dk = snap?.docker
-          const activeXpus = (snap?.xpu_summaries || []).filter((x) => x.available)
-          return (
-            <div key={h.id} className="rounded-xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-lg bg-slate-800 p-2.5">
-                    <Server className="h-5 w-5 text-sky-400" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold text-white">{h.name}</span>
-                      <span className="rounded bg-slate-800 px-2 py-0.5 text-xs text-slate-300">
-                        {h.is_local ? '本机' : h.source === 'ssh_config' ? 'SSH Config' : 'SSH 手动'}
-                      </span>
-                      {h.offline_mode && (
-                        <span className="rounded bg-amber-500/20 px-2 py-0.5 text-xs text-amber-300">纯内网离线</span>
-                      )}
-                    </div>
-                    <p className="text-xs text-slate-400 mt-0.5">
-                      {h.is_local ? 'Local Executor' : `${h.ssh_user || 'root'}@${h.ssh_host}:${h.ssh_port}`}
-                      {h.ssh_proxy_jump ? ` (Jump: ${h.ssh_proxy_jump})` : ''}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    onClick={() => handleProbe(h.id)}
-                    disabled={probingId === h.id || loading}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${probingId === h.id ? 'animate-spin' : ''}`} />
-                    探测
-                  </button>
-                  {!h.is_local && (
-                    <button
-                      onClick={async () => {
-                        await api.deleteHost(h.id)
-                        await refresh()
-                      }}
-                      className="rounded-md border border-slate-800 p-1.5 text-slate-400 hover:border-rose-500/40 hover:text-rose-400"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
+      {/* Compact Host List */}
+      <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-900/70">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-slate-800 bg-slate-900 text-xs text-slate-400">
+            <tr>
+              <th className="px-4 py-3 font-medium">主机名称</th>
+              <th className="px-4 py-3 font-medium">连接地址</th>
+              <th className="px-4 py-3 font-medium">系统与架构</th>
+              <th className="px-4 py-3 font-medium">算力卡概览</th>
+              <th className="px-4 py-3 font-medium">Docker</th>
+              <th className="px-4 py-3 font-medium text-right">操作</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/70">
+            {hosts.map((h) => {
+              const snap = h.probe_snapshot
+              const sys = snap?.system
+              const dk = snap?.docker
+              const live = telemetryMap[h.id]
+              const xpus = (live?.xpu_summaries?.length ? live.xpu_summaries : snap?.xpu_summaries || []).filter(
+                (x) => x.available,
+              )
+              const isPinned = pinnedIds.includes(h.id)
+              const isOpen = isPinned || activeHostId === h.id
 
-              {h.last_error && (
-                <p className="text-xs text-rose-400 bg-rose-950/30 rounded p-2">{h.last_error}</p>
-              )}
-
-              {sys ? (
-                <div className="grid grid-cols-2 gap-3 text-xs">
-                  <div className="rounded-lg bg-slate-950/60 p-3 border border-slate-800/80">
-                    <div className="text-slate-400">操作系统 & 架构</div>
-                    <div className="mt-1 font-medium text-slate-100">
-                      {sys.distro_name} {sys.distro_version}
-                    </div>
-                    <div className="text-sky-400 mt-0.5">{sys.oci_platform} ({sys.cpu_cores} vCPU)</div>
-                  </div>
-                  <div className="rounded-lg bg-slate-950/60 p-3 border border-slate-800/80">
-                    <div className="text-slate-400">Docker 环境</div>
-                    <div className="mt-1 font-medium text-slate-100">
-                      {dk?.daemon_running ? `运行中 (v${dk.version})` : '未运行 / 未安装'}
-                    </div>
-                    <div className="text-slate-400 mt-0.5">
-                      镜像数: {dk?.images.length ?? 0} | 运行时: {dk?.runtimes.join(', ') || '-'}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-xs text-slate-500 italic">尚未探测，点击右上角「探测」获取环境信息。</div>
-              )}
-
-              {activeXpus.length > 0 && (
-                <div className="space-y-2">
-                  {activeXpus.map((xpu) => (
-                    <div key={xpu.vendor} className="rounded-lg border border-slate-800 bg-slate-950/50 p-3">
-                      <div className="flex items-center justify-between text-xs mb-2">
-                        <span className="font-medium uppercase text-emerald-400">
-                          {xpu.vendor} ({xpu.devices.length} 卡) — Driver {xpu.driver_version || '?'}
-                        </span>
-                        <span className={xpu.runtime_ready ? 'text-emerald-400' : 'text-amber-400'}>
-                          {xpu.runtime_ready ? `Runtime: ${xpu.runtime_name}` : '无专用 Runtime (将使用设备挂载)'}
-                        </span>
+              return (
+                <tr
+                  key={h.id}
+                  onClick={() => handleRowClick(h.id)}
+                  className={`cursor-pointer transition ${
+                    isOpen ? 'bg-sky-950/35 hover:bg-sky-950/50' : 'hover:bg-slate-800/40'
+                  }`}
+                >
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <Server className={`h-4 w-4 shrink-0 ${isOpen ? 'text-sky-400' : 'text-slate-400'}`} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-medium text-white">{h.name}</span>
+                          <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[11px] text-slate-300">
+                            {h.is_local ? '本机' : h.source === 'ssh_config' ? 'SSH Config' : 'SSH'}
+                          </span>
+                          {isPinned && (
+                            <span className="rounded bg-sky-500/20 px-1.5 py-0.5 text-[11px] text-sky-300">
+                              已固定
+                            </span>
+                          )}
+                          {isOpen && (
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" title="实时监控中" />
+                          )}
+                        </div>
+                        {h.last_error && <div className="text-[11px] text-rose-400 truncate max-w-xs">{h.last_error}</div>}
                       </div>
-                      <div className="space-y-1.5">
-                        {xpu.devices.map((d) => {
-                          const pct = d.memory_total_mb > 0 ? Math.round((d.memory_used_mb / d.memory_total_mb) * 100) : 0
+                    </div>
+                  </td>
+
+                  <td className="px-4 py-3 text-xs font-mono text-slate-300">
+                    {h.is_local ? 'localhost' : `${h.ssh_user || 'root'}@${h.ssh_host}:${h.ssh_port}`}
+                  </td>
+
+                  <td className="px-4 py-3 text-xs">
+                    {sys ? (
+                      <div>
+                        <div className="text-slate-200">
+                          {sys.distro_name} {sys.distro_version}
+                        </div>
+                        <div className="text-sky-400">
+                          {sys.oci_platform} · {sys.cpu_cores} vCPU
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-slate-500 italic">未探测</span>
+                    )}
+                  </td>
+
+                  <td className="px-4 py-3 text-xs">
+                    {xpus.length > 0 ? (
+                      <div className="space-y-0.5">
+                        {xpus.map((x) => {
+                          const totalMb = x.devices.reduce((acc, d) => acc + d.memory_total_mb, 0)
+                          const usedMb = x.devices.reduce((acc, d) => acc + d.memory_used_mb, 0)
                           return (
-                            <div key={d.index} className="text-xs">
-                              <div className="flex justify-between text-slate-300">
-                                <span>
-                                  #{d.index} {d.name}
+                            <div key={x.vendor} className="text-emerald-300">
+                              <span className="uppercase font-medium">{x.vendor}</span> ×{x.devices.length}
+                              {totalMb > 0 && (
+                                <span className="text-slate-400 ml-1.5">
+                                  ({Math.round(usedMb / 1024)}/{Math.round(totalMb / 1024)} GB)
                                 </span>
-                                <span>
-                                  {d.memory_used_mb} / {d.memory_total_mb} MB ({pct}%)
-                                </span>
-                              </div>
-                              <div className="mt-1 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                                <div className="h-full bg-emerald-500" style={{ width: `${pct}%` }} />
-                              </div>
+                              )}
                             </div>
                           )
                         })}
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+                    ) : (
+                      <span className="text-slate-500">{sys ? 'CPU / 无加速卡' : '-'}</span>
+                    )}
+                  </td>
 
-              {!h.is_local && (
-                <div className="flex items-center justify-between text-xs text-slate-400 pt-1 border-t border-slate-800">
-                  <span>上传目录: {h.remote_image_upload_dir || '(继承全局)'}</span>
-                  <span>
-                    load后删包:{' '}
-                    {h.remote_cleanup_image_archive === null
-                      ? '继承全局'
-                      : h.remote_cleanup_image_archive
-                        ? '是'
-                        : '否'}
-                  </span>
-                </div>
-              )}
-            </div>
-          )
-        })}
+                  <td className="px-4 py-3 text-xs">
+                    {dk ? (
+                      dk.daemon_running ? (
+                        <span className="text-emerald-400">v{dk.version}</span>
+                      ) : (
+                        <span className="text-amber-400">未运行</span>
+                      )
+                    ) : (
+                      <span className="text-slate-500">-</span>
+                    )}
+                  </td>
+
+                  <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        onClick={() => togglePin(h.id)}
+                        className={`rounded-md border p-1.5 text-xs transition ${
+                          isPinned
+                            ? 'border-sky-500/60 bg-sky-500/20 text-sky-300'
+                            : 'border-slate-700 text-slate-400 hover:bg-slate-800 hover:text-white'
+                        }`}
+                        title={isPinned ? '取消固定' : '固定详情卡片'}
+                      >
+                        {isPinned ? <PinOff className="h-3.5 w-3.5" /> : <Pin className="h-3.5 w-3.5" />}
+                      </button>
+                      <button
+                        onClick={() => void handleProbe(h.id)}
+                        disabled={probingId === h.id || loading}
+                        className="rounded-md border border-slate-700 p-1.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                        title="探测主机环境"
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${probingId === h.id ? 'animate-spin' : ''}`} />
+                      </button>
+                      {!h.is_local && (
+                        <button
+                          onClick={async () => {
+                            await api.deleteHost(h.id)
+                            setPinnedIds((prev) => prev.filter((id) => id !== h.id))
+                            if (activeHostId === h.id) setActiveHostId(null)
+                            await refresh()
+                          }}
+                          className="rounded-md border border-slate-800 p-1.5 text-slate-400 hover:border-rose-500/40 hover:text-rose-400"
+                          title="移除主机"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
       </div>
+
+      {/* Monitoring Board */}
+      {monitoredHostIds.length > 0 ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs text-slate-400">
+              实时监控看板 ({monitoredHostIds.length} 台主机在线订阅中 · 显卡/进程 3s · 主机/SSH 10s · 存储 90s)
+            </div>
+            {monitoredHostIds.length >= 2 && (
+              <button
+                onClick={() => setTwoColLayout((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700"
+              >
+                {twoColLayout ? <Rows2 className="h-3.5 w-3.5" /> : <Columns2 className="h-3.5 w-3.5" />}
+                {twoColLayout ? '切换单列宽屏' : '切换双列并排'}
+              </button>
+            )}
+          </div>
+
+          <div className={twoColLayout && monitoredHostIds.length >= 2 ? 'grid gap-4 xl:grid-cols-2' : 'space-y-4'}>
+            {monitoredHostIds.map((hid) => {
+              const host = hosts.find((x) => x.id === hid)
+              if (!host) return null
+              const isPinned = pinnedIds.includes(hid)
+              return (
+                <HostDetailCard
+                  key={hid}
+                  host={host}
+                  telemetry={telemetryMap[hid]}
+                  history={historyMap[hid]}
+                  isPinned={isPinned}
+                  isProbing={probingId === hid}
+                  onTogglePin={() => togglePin(hid)}
+                  onClose={() => setActiveHostId((cur) => (cur === hid ? null : cur))}
+                  onProbe={() => void handleProbe(hid)}
+                  onRefreshTiers={(tiers) => handleRefreshTiers(hid, tiers)}
+                />
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="rounded-xl border border-dashed border-slate-800 bg-slate-900/30 p-8 text-center text-sm text-slate-400">
+          点击上方任意主机行展开实时资源监控详情（支持固定多张卡片并排监控）；未打开详情时后台保持零轮巡。
+        </div>
+      )}
 
       {showImport && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">

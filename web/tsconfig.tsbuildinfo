@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/api/client.ts","./src/pages/assetspage.tsx","./src/pages/configspage.tsx","./src/pages/hostspage.tsx","./src/pages/instancespage.tsx","./src/pages/playgroundpage.tsx","./src/pages/settingstaskspage.tsx"],"version":"5.7.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/api/client.ts","./src/components/hostdetailcard.tsx","./src/pages/assetspage.tsx","./src/pages/configspage.tsx","./src/pages/hostspage.tsx","./src/pages/instancespage.tsx","./src/pages/playgroundpage.tsx","./src/pages/settingstaskspage.tsx"],"version":"5.7.3"}

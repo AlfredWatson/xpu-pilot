@@ -19,6 +19,9 @@ export function SettingsTasksPage({ tasks }: { tasks: TaskItem[] }) {
       proxy_url: settings.proxy_url,
       hf_endpoint: settings.hf_endpoint,
       modelscope_endpoint: settings.modelscope_endpoint,
+      monitor_fast_interval_sec: Number(settings.monitor_fast_interval_sec || 3),
+      monitor_medium_interval_sec: Number(settings.monitor_medium_interval_sec || 10),
+      monitor_slow_interval_sec: Number(settings.monitor_slow_interval_sec || 90),
     })
     setSavedMsg('全局设置已保存至 ./configs/settings.yaml')
   }
@@ -71,6 +74,45 @@ export function SettingsTasksPage({ tasks }: { tasks: TaskItem[] }) {
               <input
                 value={String(settings.modelscope_endpoint || '')}
                 onChange={(e) => setSettings({ ...settings, modelscope_endpoint: e.target.value })}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-3 text-sm pt-2 border-t border-slate-800">
+            <div>
+              <label className="text-xs text-slate-400">显卡/进程高频轮巡 (秒, ≥1)</label>
+              <input
+                type="number"
+                min={1}
+                value={Number(settings.monitor_fast_interval_sec ?? 3)}
+                onChange={(e) =>
+                  setSettings({ ...settings, monitor_fast_interval_sec: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-slate-400">主机/SSH 中频轮巡 (秒, ≥3)</label>
+              <input
+                type="number"
+                min={3}
+                value={Number(settings.monitor_medium_interval_sec ?? 10)}
+                onChange={(e) =>
+                  setSettings({ ...settings, monitor_medium_interval_sec: Number(e.target.value) })
+                }
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
+              />
+            </div>
+            <div>
+              <label className="text-xs text-slate-400">磁盘/网络存储低频轮巡 (秒, ≥15)</label>
+              <input
+                type="number"
+                min={15}
+                value={Number(settings.monitor_slow_interval_sec ?? 90)}
+                onChange={(e) =>
+                  setSettings({ ...settings, monitor_slow_interval_sec: Number(e.target.value) })
+                }
                 className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-white"
               />
             </div>

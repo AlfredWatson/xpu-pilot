@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 
 import httpx
+from fastapi.testclient import TestClient
 from typer.testing import CliRunner
 
 from xpu_pilot.api.app import create_app
@@ -149,3 +150,33 @@ def test_cli_help() -> None:
     assert "serve" in res.stdout
     assert "up" in res.stdout
     assert "ps" in res.stdout
+
+
+def test_ws_events_exits_cleanly_on_disconnect(tmp_path: Path) -> None:
+    fastapi_app = create_app(workspace=tmp_path, start_poller=False)
+    with TestClient(fastapi_app) as client:
+        with client.websocket_connect("/api/ws/events") as ws:
+            ctx: AppContext = fastapi_app.state.ctx
+            assert len(ctx.task_engine._subscribers) == 1
+            ctx.task_engine._broadcast({"type": "ping", "ok": True})
+            assert ws.receive_json() == {"type": "ping", "ok": True}
+        assert len(fastapi_app.state.ctx.task_engine._subscribers) == 0
+
+
+def test_ws_container_logs_exits_cleanly_on_disconnect(tmp_path: Path, monkeypatch) -> None:
+    fastapi_app = create_app(workspace=tmp_path, start_poller=False)
+
+    async def _hanging_stream_logs(
+        self, instance_id: str, tail: int = 200, follow: bool = True
+    ) -> AsyncIterator[str]:
+        yield "first log line"
+        await asyncio.sleep(60)
+
+    with TestClient(fastapi_app) as client:
+        monkeypatch.setattr(
+            type(fastapi_app.state.ctx.containers),
+            "stream_logs",
+            _hanging_stream_logs,
+        )
+        with client.websocket_connect("/api/containers/ws/inst-1/logs") as ws:
+            assert ws.receive_text() == "first log line"

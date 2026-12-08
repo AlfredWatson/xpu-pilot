@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict
+from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+import anyio
+from fastapi import APIRouter, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
 from xpu_pilot.services.context import AppContext
@@ -95,3 +98,61 @@ async def delete_host(host_id: str, request: Request) -> dict:
         return {"deleted": host_id}
     except (KeyError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/{host_id}/telemetry")
+async def get_host_telemetry(
+    host_id: str,
+    request: Request,
+    tiers: str = Query(default="fast,medium,slow"),
+) -> dict:
+    tier_list = [t.strip() for t in tiers.split(",") if t.strip()]
+    try:
+        snap = await _ctx(request).host_monitor.collect_once(host_id, tiers=tier_list)
+        return snap.model_dump(mode="json")
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.websocket("/ws/monitor")
+async def ws_host_monitor(websocket: WebSocket) -> None:
+    await websocket.accept()
+    ctx: AppContext = websocket.app.state.ctx
+    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=100)
+
+    async def _send_loop(tg: anyio.abc.TaskGroup) -> None:
+        try:
+            while True:
+                msg = await queue.get()
+                await websocket.send_json(msg)
+        except (WebSocketDisconnect, RuntimeError):
+            tg.cancel_scope.cancel()
+
+    async def _recv_loop(tg: anyio.abc.TaskGroup) -> None:
+        try:
+            while True:
+                data = await websocket.receive_json()
+                if not isinstance(data, dict):
+                    continue
+                action = data.get("action")
+                if action == "subscribe":
+                    host_ids = [str(h) for h in (data.get("host_ids") or []) if h]
+                    await ctx.host_monitor.set_subscriptions(queue, host_ids)
+                elif action == "refresh":
+                    host_id = str(data.get("host_id") or "")
+                    tiers = [str(t) for t in (data.get("tiers") or ["fast", "medium", "slow"])]
+                    if host_id:
+                        await ctx.host_monitor.refresh_tiers(host_id, tiers)
+        except (WebSocketDisconnect, RuntimeError):
+            tg.cancel_scope.cancel()
+
+    try:
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(_send_loop, tg)
+            tg.start_soon(_recv_loop, tg)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        await ctx.host_monitor.unsubscribe_all(queue)

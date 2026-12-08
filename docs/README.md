@@ -37,6 +37,7 @@ flowchart LR
 | --- | --- | --- | --- | --- | --- |
 | `0001` | XPU-Pilot 核心系统工程落地（Phase 1 + Phase 2） | `Completed` | 2026-12-08 | [0001-phase1-phase2-core-system.md](plans/0001-phase1-phase2-core-system.md) | [0001-phase1-phase2-core-system.md](progress/0001-phase1-phase2-core-system.md) |
 | `0002` | 多 Agent 开发宪章与 Plan/Progress/Change 文档系统建设 | `Completed` | 2026-12-08 | [0002-agent-and-documentation-system.md](plans/0002-agent-and-documentation-system.md) | [0002-agent-and-documentation-system.md](progress/0002-agent-and-documentation-system.md) |
+| `0003` | 多主机分级按需资源监控看板与主机列表交互重构 | `Completed` | 2026-12-08 | [0003-multi-host-resource-monitor.md](plans/0003-multi-host-resource-monitor.md) | [0003-multi-host-resource-monitor.md](progress/0003-multi-host-resource-monitor.md) |
 <!-- PLANS_TABLE_END -->
 
 ---

@@ -33,7 +33,8 @@ class NvidiaDetector:
         docker_runtimes: list[str],
     ) -> XPUVendorSummary:
         res = await executor.run(
-            "nvidia-smi --query-gpu=index,name,memory.total,memory.used,utilization.gpu,driver_version "
+            "nvidia-smi --query-gpu=index,name,memory.total,memory.used,utilization.gpu,"
+            "driver_version,temperature.gpu,power.draw,power.limit,utilization.memory,fan.speed "
             "--format=csv,noheader,nounits"
         )
         runtime_ready = any("nvidia" in r.lower() for r in docker_runtimes)
@@ -64,6 +65,11 @@ class NvidiaDetector:
                     memory_used_mb=_to_int(cols[3]),
                     utilization_pct=_to_float(cols[4]),
                     driver_version=driver_ver,
+                    temperature_c=_to_float(cols[6]) if len(cols) > 6 else None,
+                    power_draw_w=_to_float(cols[7]) if len(cols) > 7 else None,
+                    power_limit_w=_to_float(cols[8]) if len(cols) > 8 else None,
+                    memory_utilization_pct=_to_float(cols[9]) if len(cols) > 9 else None,
+                    fan_speed_pct=_to_float(cols[10]) if len(cols) > 10 else None,
                 )
             )
 

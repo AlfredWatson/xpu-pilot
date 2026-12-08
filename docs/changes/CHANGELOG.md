@@ -7,6 +7,8 @@
 <!-- CHANGELOG_TABLE_START -->
 | Change ID | 日期 | 类型 | 关联 Plan | 修改摘要 | 详情记录 |
 | --- | --- | --- | --- | --- | --- |
+| `2026-12-08-06` | 2026-12-08 | `feat` | [`0003`](../plans/0003-multi-host-resource-monitor.md) | 新增多主机三级按需资源监控看板并重构主机列表与可固定详情卡片 | [2026-12-08-06-multi-host-resource-monitor.md](2026-12-08-06-multi-host-resource-monitor.md) |
+| `2026-12-08-05` | 2026-12-08 | `fix` | - | 修复 WebSocket 长连接阻塞导致 Ctrl+C 退出卡死的问题 | [2026-12-08-05-ws-graceful-shutdown.md](2026-12-08-05-ws-graceful-shutdown.md) |
 | `2026-12-08-04` | 2026-12-08 | `feat` | - | 新增 Qwen3.8-27B-FP8、Qwen3-Embedding-8B、Qwen3-Reranker-0.6B (CUDA vLLM) 模型配置 | [2026-12-08-04-qwen3-luchentech04-configs.md](2026-12-08-04-qwen3-luchentech04-configs.md) |
 | `2026-12-08-03` | 2026-12-08 | `feat` | - | 新增 Qwen/Qwen-Image-2.1 (vLLM-Omni Ascend 910B) 模型配置并支持 org/model 嵌套权重扫描 | [2026-12-08-03-qwen-image-2-1-config-and-scanner.md](2026-12-08-03-qwen-image-2-1-config-and-scanner.md) |
 | `2026-12-08-02` | 2026-12-08 | `docs` | [`0002`](../plans/0002-agent-and-documentation-system.md) | 建立多 Agent 开发宪章（`AGENTS.md`）与 Plan/Progress/Change 文档追踪系统及自动化校验护栏 | [2026-12-08-02-agent-and-documentation-system.md](2026-12-08-02-agent-and-documentation-system.md) |

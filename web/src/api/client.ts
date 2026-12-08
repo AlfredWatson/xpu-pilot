@@ -11,7 +11,99 @@ export interface XPUDevice {
   memory_total_mb: number
   memory_used_mb: number
   utilization_pct: number | null
+  memory_utilization_pct?: number | null
+  temperature_c?: number | null
+  power_draw_w?: number | null
+  power_limit_w?: number | null
+  fan_speed_pct?: number | null
+  health?: string
   driver_version: string
+}
+
+export interface XPUProcessInfo {
+  vendor: string
+  device_index: number
+  pid: number
+  user: string
+  process_name: string
+  memory_used_mb: number
+  elapsed_seconds: number
+  elapsed_str: string
+  command: string
+  container_hint: string
+}
+
+export interface HostResourceTelemetry {
+  cpu_usage_pct: number | null
+  cpu_cores: number
+  load_1m: number | null
+  load_5m: number | null
+  load_15m: number | null
+  memory_total_bytes: number
+  memory_used_bytes: number
+  memory_available_bytes: number
+  memory_cached_bytes: number
+  swap_total_bytes: number
+  swap_used_bytes: number
+  net_rx_bps: number | null
+  net_tx_bps: number | null
+  uptime_seconds: number
+  running_containers_count: number | null
+}
+
+export interface StorageMountInfo {
+  mount_point: string
+  device: string
+  fs_type: string
+  is_network: boolean
+  total_bytes: number
+  used_bytes: number
+  free_bytes: number
+  usage_pct: number
+  status: string
+  role_tags: string[]
+  error: string | null
+}
+
+export interface SSHSessionInfo {
+  user: string
+  tty: string
+  from_host: string
+  login_at: string
+}
+
+export interface ActiveTunnelSummary {
+  tunnel_id: string
+  instance_id: string
+  local_port: number
+  remote_port: number
+}
+
+export interface SSHConnectionTelemetry {
+  is_local: boolean
+  connected: boolean
+  rtt_ms: number | null
+  ssh_host: string
+  ssh_port: number
+  ssh_user: string
+  proxy_jump: string
+  active_sessions: SSHSessionInfo[]
+  active_tunnels: ActiveTunnelSummary[]
+  error: string | null
+}
+
+export interface HostTelemetrySnapshot {
+  host_id: string
+  os_family: string
+  xpu_summaries: XPUVendorSummary[]
+  xpu_processes: XPUProcessInfo[]
+  host_resources: HostResourceTelemetry
+  ssh: SSHConnectionTelemetry
+  storage_mounts: StorageMountInfo[]
+  fast_updated_at: string | null
+  medium_updated_at: string | null
+  slow_updated_at: string | null
+  errors: Record<string, string>
 }
 
 export interface XPUVendorSummary {
@@ -190,6 +282,8 @@ export const api = {
   addHost: (body: Record<string, unknown>) =>
     req<HostItem>('/api/hosts', { method: 'POST', body: JSON.stringify(body) }),
   probeHost: (hostId: string) => req<HostProbeSnapshot>(`/api/hosts/${hostId}/probe`, { method: 'POST' }),
+  getHostTelemetry: (hostId: string, tiers = 'fast,medium,slow') =>
+    req<HostTelemetrySnapshot>(`/api/hosts/${hostId}/telemetry?tiers=${encodeURIComponent(tiers)}`),
   updateHostPolicy: (hostId: string, body: Record<string, unknown>) =>
     req<HostItem>(`/api/hosts/${hostId}/policy`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteHost: (hostId: string) => req<{ deleted: string }>(`/api/hosts/${hostId}`, { method: 'DELETE' }),

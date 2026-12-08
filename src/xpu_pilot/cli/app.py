@@ -43,7 +43,13 @@ def serve(
     """Start the local Web console and FastAPI backend."""
     console.print(f"[bold green]Starting XPU-Pilot Web Console at http://{host}:{port}[/bold green]")
     fastapi_app = create_app(workspace=workspace)
-    uvicorn.run(fastapi_app, host=host, port=port, log_level="info")
+    uvicorn.run(
+        fastapi_app,
+        host=host,
+        port=port,
+        log_level="info",
+        timeout_graceful_shutdown=3,
+    )
 
 
 @host_app.command("scan-ssh")

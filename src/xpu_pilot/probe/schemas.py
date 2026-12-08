@@ -32,8 +32,86 @@ class XPUDeviceInfo(BaseModel):
     memory_total_mb: int = 0
     memory_used_mb: int = 0
     utilization_pct: float | None = None
+    memory_utilization_pct: float | None = None
+    temperature_c: float | None = None
+    power_draw_w: float | None = None
+    power_limit_w: float | None = None
+    fan_speed_pct: float | None = None
+    health: str = ""
     driver_version: str = ""
     extra: dict[str, str] = Field(default_factory=dict)
+
+
+class XPUProcessInfo(BaseModel):
+    vendor: str
+    device_index: int
+    pid: int
+    user: str = ""
+    process_name: str = ""
+    memory_used_mb: int = 0
+    elapsed_seconds: int = 0
+    elapsed_str: str = ""
+    command: str = ""
+    container_hint: str = ""
+
+
+class HostResourceTelemetry(BaseModel):
+    cpu_usage_pct: float | None = None
+    cpu_cores: int = 0
+    load_1m: float | None = None
+    load_5m: float | None = None
+    load_15m: float | None = None
+    memory_total_bytes: int = 0
+    memory_used_bytes: int = 0
+    memory_available_bytes: int = 0
+    memory_cached_bytes: int = 0
+    swap_total_bytes: int = 0
+    swap_used_bytes: int = 0
+    net_rx_bps: float | None = None
+    net_tx_bps: float | None = None
+    uptime_seconds: int = 0
+    running_containers_count: int | None = None
+
+
+class StorageMountInfo(BaseModel):
+    mount_point: str
+    device: str = ""
+    fs_type: str = ""
+    is_network: bool = False
+    total_bytes: int = 0
+    used_bytes: int = 0
+    free_bytes: int = 0
+    usage_pct: float = 0.0
+    status: str = "ok"  # ok | timeout | error
+    role_tags: list[str] = Field(default_factory=list)
+    error: str | None = None
+
+
+class SSHSessionInfo(BaseModel):
+    user: str
+    tty: str = ""
+    from_host: str = ""
+    login_at: str = ""
+
+
+class ActiveTunnelSummary(BaseModel):
+    tunnel_id: str
+    instance_id: str
+    local_port: int
+    remote_port: int
+
+
+class SSHConnectionTelemetry(BaseModel):
+    is_local: bool = False
+    connected: bool = True
+    rtt_ms: float | None = None
+    ssh_host: str = ""
+    ssh_port: int = 22
+    ssh_user: str = ""
+    proxy_jump: str = ""
+    active_sessions: list[SSHSessionInfo] = Field(default_factory=list)
+    active_tunnels: list[ActiveTunnelSummary] = Field(default_factory=list)
+    error: str | None = None
 
 
 class XPUVendorSummary(BaseModel):
@@ -90,3 +168,31 @@ class HostProbeSnapshot(BaseModel):
     system: SystemInfo
     xpu_summaries: list[XPUVendorSummary] = Field(default_factory=list)
     docker: DockerEnvironmentInfo = Field(default_factory=DockerEnvironmentInfo)
+
+
+class FastTelemetryPayload(BaseModel):
+    xpu_summaries: list[XPUVendorSummary] = Field(default_factory=list)
+    xpu_processes: list[XPUProcessInfo] = Field(default_factory=list)
+
+
+class MediumTelemetryPayload(BaseModel):
+    host_resources: HostResourceTelemetry = Field(default_factory=HostResourceTelemetry)
+    ssh: SSHConnectionTelemetry = Field(default_factory=SSHConnectionTelemetry)
+
+
+class SlowTelemetryPayload(BaseModel):
+    storage_mounts: list[StorageMountInfo] = Field(default_factory=list)
+
+
+class HostTelemetrySnapshot(BaseModel):
+    host_id: str
+    os_family: str = "linux"
+    xpu_summaries: list[XPUVendorSummary] = Field(default_factory=list)
+    xpu_processes: list[XPUProcessInfo] = Field(default_factory=list)
+    host_resources: HostResourceTelemetry = Field(default_factory=HostResourceTelemetry)
+    ssh: SSHConnectionTelemetry = Field(default_factory=SSHConnectionTelemetry)
+    storage_mounts: list[StorageMountInfo] = Field(default_factory=list)
+    fast_updated_at: str | None = None
+    medium_updated_at: str | None = None
+    slow_updated_at: str | None = None
+    errors: dict[str, str] = Field(default_factory=dict)

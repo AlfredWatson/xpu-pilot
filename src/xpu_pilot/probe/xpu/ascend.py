@@ -10,8 +10,10 @@ from xpu_pilot.probe.schemas import XPUDeviceInfo, XPUVendorSummary
 _VER_RE = re.compile(r"Version:\s*([^\s|]+)")
 _MEM_PAIR_RE = re.compile(r"(\d+)\s*/\s*(\d+)")
 # Matches npu-smi info table rows such as:
-# | 0     910B3               | OK            | 35.1   ... |
-_NPU_HEADER_ROW_RE = re.compile(r"^\|\s*(\d+)\s+([A-Za-z0-9_\-]+)\s*\|")
+# | 0     910B3               | OK            | 71.2        41                0    / 0             |
+_NPU_HEADER_ROW_RE = re.compile(
+    r"^\|\s*(\d+)\s+([A-Za-z0-9_\-]+)\s*\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|$"
+)
 # Matches chip info row such as:
 # | 0     0                   | 0000:C1:00.0  | 0          | 1234 / 65536 |
 _CHIP_ROW_RE = re.compile(r"^\|\s*(\d+)\s+\d+\s*\|\s*[0-9a-fA-F:.]+\s*\|(.*)$")
@@ -55,11 +57,22 @@ class AscendDetector:
 
         npu_names: dict[int, str] = {}
         npu_mem: dict[int, tuple[int, int]] = {}
+        npu_util: dict[int, float] = {}
+        npu_health: dict[int, str] = {}
+        npu_power: dict[int, float] = {}
+        npu_temp: dict[int, float] = {}
         for raw_line in npu_txt.splitlines():
             line = raw_line.strip()
             if m_chip := _CHIP_ROW_RE.match(line):
                 idx = int(m_chip.group(1))
                 mem_col = m_chip.group(2)
+                # First column after '|' is AICore(%)
+                aicore_part = mem_col.split("|", 1)[0].strip()
+                try:
+                    if aicore_part and aicore_part != "-":
+                        npu_util[idx] = float(aicore_part.split()[0])
+                except ValueError:
+                    pass
                 pairs = _MEM_PAIR_RE.findall(mem_col)
                 if pairs:
                     # Prefer the largest total memory pair (HBM/DDR capacity)
@@ -71,8 +84,19 @@ class AscendDetector:
             elif m_hdr := _NPU_HEADER_ROW_RE.match(line):
                 idx = int(m_hdr.group(1))
                 chip_name = m_hdr.group(2)
+                health_str = m_hdr.group(3).strip()
+                metrics_str = m_hdr.group(4).strip()
                 if not chip_name.isdigit():
                     npu_names[idx] = f"Ascend {chip_name}"
+                if health_str:
+                    npu_health[idx] = health_str
+                nums = re.findall(r"[-+]?\d+(?:\.\d+)?", metrics_str)
+                if len(nums) >= 2:
+                    try:
+                        npu_power[idx] = float(nums[0])
+                        npu_temp[idx] = float(nums[1])
+                    except ValueError:
+                        pass
 
         indices = sorted(set(npu_names.keys()) | {
             int(re.search(r"davinci(\d+)$", n).group(1))
@@ -90,6 +114,10 @@ class AscendDetector:
                     name=npu_names.get(idx, f"Ascend NPU {idx}"),
                     memory_total_mb=total_mb,
                     memory_used_mb=used_mb,
+                    utilization_pct=npu_util.get(idx),
+                    temperature_c=npu_temp.get(idx),
+                    power_draw_w=npu_power.get(idx),
+                    health=npu_health.get(idx, ""),
                     driver_version=driver_ver,
                     extra={"device_node": f"/dev/davinci{idx}"},
                 )

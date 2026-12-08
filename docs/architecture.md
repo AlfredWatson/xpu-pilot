@@ -75,6 +75,7 @@ xpu-pilot/
   - `NvidiaDetector`（[nvidia.py](../src/xpu_pilot/probe/xpu/nvidia.py)）：解析 `nvidia-smi` 与 `nvidia` Docker Runtime。
   - `AscendDetector`（[ascend.py](../src/xpu_pilot/probe/xpu/ascend.py)）：解析 `npu-smi info`、`/dev/davinci*`、`/usr/local/Ascend/driver` 与 `ascend` Docker Runtime。
 - **[probe/docker_prober.py](../src/xpu_pilot/probe/docker_prober.py)**：探测 Docker 守护进程、存量容器端口/显卡占用，以及按优先级规则（`vllm-ascend` 优先于 `vllm`，随后 `sglang`、`mindie`、`llama.cpp`、`xinference`）联合 `ImageEngineTag` 手工标记识别基础推理环境镜像。
+- **[probe/telemetry.py](../src/xpu_pilot/probe/telemetry.py)**：三级实时遥测采集器（`collect_fast_telemetry` 采集 GPU/NPU 温度/功耗/利用率与占卡计算进程 PID/用户/显存/时长/命令及容器提示；`collect_medium_telemetry` 采集 CPU/Load/内存/Swap/网络吞吐与 SSH RTT/活跃会话；`collect_slow_telemetry` 区分本地盘与 NFS/BeeGFS 等网络存储并附带单挂载点 3s 超时防卡死隔离）。
 
 ### 3.3 多 Profile 配置与命令渲染（`configs/`）
 - **[configs/model_schema.py](../src/xpu_pilot/configs/model_schema.py) & [manager.py](../src/xpu_pilot/configs/manager.py)**：使用 Pydantic 校验三层结构，并通过 `ruamel.yaml` 实现保留注释的双向 YAML 读写。
@@ -90,6 +91,7 @@ xpu-pilot/
 - **`AppContext`（[services/context.py](../src/xpu_pilot/services/context.py)）**：FastAPI 与 CLI 共用的依赖装配中心。
 - **`ContainerManager`（[services/container_manager.py](../src/xpu_pilot/services/container_manager.py)）**：启动前端口与显卡冲突预检、异步启动编排、基于 `label=xpu-pilot.managed=true` 的双向状态对账、异常退出与 `delete` 前自动归档容器日志至 `./logs/containers/`、`stop / start / restart / delete` 安全隔离管控与实时日志流。
 - **`ReadinessPoller`（[services/readiness_poller.py](../src/xpu_pilot/services/readiness_poller.py)）**：后台轮询受管运行容器 `/health` 与 `/v1/models`，驱动 `starting → loading → ready` 状态流转。
+- **`HostMonitorService`（[services/host_monitor.py](../src/xpu_pilot/services/host_monitor.py)）**：基于 WebSocket 订阅引用计数的按需三级主机监控调度器（仅在前端打开/固定详情卡片时运行对应主机的 `fast`/`medium`/`slow` 轮巡协程，退订即刻取消）。
 - **`SSHTunnelManager`（[services/tunnel_manager.py](../src/xpu_pilot/services/tunnel_manager.py)）**：基于 `asyncssh.forward_local_port` 建立远端内网容器到本地 `127.0.0.1:<local_port>` 的端口映射。
 - **`PlaygroundService`（[services/playground.py](../src/xpu_pilot/services/playground.py)）**：向就绪实例转发流式 Chat Completions 请求（自动复用或临时建立 SSH 通道），计算首字延迟 `TTFT` 与吞吐 `tokens/s`，并生成 `curl` / Python OpenAI SDK 示例代码。
 
@@ -99,7 +101,7 @@ xpu-pilot/
 
 ### 4.1 FastAPI 端点概览（`src/xpu_pilot/api/`）
 - **健康检查**：`GET /api/health`
-- **主机管理（`/api/hosts`）**：`GET ""`、`GET /ssh-config/scan`、`POST /ssh-config/import`、`POST ""`、`POST /{host_id}/probe`、`PATCH /{host_id}/policy`、`DELETE /{host_id}`
+- **主机管理（`/api/hosts`）**：`GET ""`、`GET /ssh-config/scan`、`POST /ssh-config/import`、`POST ""`、`POST /{host_id}/probe`、`PATCH /{host_id}/policy`、`DELETE /{host_id}`、`GET /{host_id}/telemetry`、`WS /ws/monitor`
 - **镜像与模型资产（`/api/assets`）**：`POST /images/tag`、`GET /images/cache`、`DELETE /images/cache/{filename}`、`GET /models/{host_id}`、`GET /models-cache/local`、`POST /models/download`、`POST /models/sync`
 - **模型启动配置（`/api/configs`）**：`GET ""`、`GET /{model_id}`、`POST ""`、`PUT /{model_id}/raw`、`DELETE /{model_id}`、`POST /preview`、`POST /preflight`
 - **容器与 SSH 隧道（`/api/containers`）**：`GET ""`、`POST /launch`、`POST /{instance_id}/stop`、`POST /{instance_id}/start`、`POST /{instance_id}/restart`、`DELETE /{instance_id}`、`GET /{instance_id}/logs/export`、`WS /ws/{instance_id}/logs`、`GET /tunnels/all`、`POST /{instance_id}/tunnel`、`DELETE /tunnels/{tunnel_id}`

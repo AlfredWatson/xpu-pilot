@@ -11,6 +11,7 @@ from xpu_pilot.core.logging import setup_app_logger
 from xpu_pilot.core.paths import WorkspacePaths, resolve_workspace
 from xpu_pilot.db.session import Database
 from xpu_pilot.services.container_manager import ContainerManager
+from xpu_pilot.services.host_monitor import HostMonitorService
 from xpu_pilot.services.host_service import HostService
 from xpu_pilot.services.playground import PlaygroundService
 from xpu_pilot.services.readiness_poller import ReadinessPoller
@@ -40,6 +41,7 @@ class AppContext:
             task_engine=self.task_engine,
         )
         self.tunnels = SSHTunnelManager(self.hosts)
+        self.host_monitor = HostMonitorService(self.hosts, self.settings_mgr, self.tunnels)
         self.readiness = ReadinessPoller(self.db, self.hosts)
         self.playground = PlaygroundService(self.containers, self.tunnels)
 
@@ -52,6 +54,7 @@ class AppContext:
         return ctx
 
     async def close(self) -> None:
+        await self.host_monitor.stop_all()
         await self.readiness.stop()
         await self.tunnels.close_all()
         await self.hosts.close_all()
