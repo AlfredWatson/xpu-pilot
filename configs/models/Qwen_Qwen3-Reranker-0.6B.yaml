@@ -1,0 +1,83 @@
+# Qwen3-Reranker-0.6B (vLLM) configuration for NVIDIA CUDA
+# Converted from tmp/start_qwen3_reranker_0_6b.sh & docker-compose.yml
+model_id: Qwen/Qwen3-Reranker-0.6B
+display_name: Qwen3-Reranker-0.6B
+source:
+  modelscope_repo: Qwen/Qwen3-Reranker-0.6B
+  huggingface_repo: Qwen/Qwen3-Reranker-0.6B
+  default_dir_name: Qwen3-Reranker-0.6B
+
+platforms:
+  nvidia-cuda:
+    defaults:
+      engine: vllm
+      image: vllm/vllm-openai:v0.28.0
+      container_model_path: /models/Qwen3-Reranker-0.6B
+      shm_size: 4g
+      env:
+        HF_HUB_OFFLINE: "1"
+        TRANSFORMERS_OFFLINE: "1"
+        NO_PROXY: 127.0.0.1,localhost
+        no_proxy: 127.0.0.1,localhost
+      extra_docker_args:
+        - --init
+        - --ipc=host
+        - --restart
+        - unless-stopped
+    profiles:
+      default:
+        description: Co-hosted Reranker service (8K context, 0.08 GPU mem)
+        device_ids: [0]
+        host_port: 30019
+        container_port: 8000
+        health_path: /health
+        models_path: /v1/models
+        serve_args:
+          - --model
+          - /models/Qwen3-Reranker-0.6B
+          - --served-model-name
+          - Qwen3-Reranker-0.6B
+          - --runner
+          - pooling
+          - --hf-overrides
+          - '{"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
+          - --chat-template
+          - /models/Qwen3-Reranker-0.6B/chat_template.jinja
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8000"
+          - --tensor-parallel-size
+          - "1"
+          - --max-model-len
+          - "8192"
+          - --gpu-memory-utilization
+          - "0.08"
+      standalone:
+        description: Standalone Reranker service (8K context, 0.50 GPU mem)
+        device_ids: [0]
+        host_port: 30019
+        container_port: 8000
+        health_path: /health
+        models_path: /v1/models
+        serve_args:
+          - --model
+          - /models/Qwen3-Reranker-0.6B
+          - --served-model-name
+          - Qwen3-Reranker-0.6B
+          - --runner
+          - pooling
+          - --hf-overrides
+          - '{"architectures":["Qwen3ForSequenceClassification"],"classifier_from_token":["no","yes"],"is_original_qwen3_reranker":true}'
+          - --chat-template
+          - /models/Qwen3-Reranker-0.6B/chat_template.jinja
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8000"
+          - --tensor-parallel-size
+          - "1"
+          - --max-model-len
+          - "8192"
+          - --gpu-memory-utilization
+          - "0.50"

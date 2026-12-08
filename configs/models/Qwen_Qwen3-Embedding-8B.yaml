@@ -1,0 +1,79 @@
+# Qwen3-Embedding-8B (vLLM) configuration for NVIDIA CUDA
+# Converted from tmp/start_qwen3_embedding_8b.sh & docker-compose.yml
+model_id: Qwen/Qwen3-Embedding-8B
+display_name: Qwen3-Embedding-8B
+source:
+  modelscope_repo: Qwen/Qwen3-Embedding-8B
+  huggingface_repo: Qwen/Qwen3-Embedding-8B
+  default_dir_name: Qwen3-Embedding-8B
+
+platforms:
+  nvidia-cuda:
+    defaults:
+      engine: vllm
+      image: vllm/vllm-openai:v0.28.0
+      container_model_path: /models/Qwen3-Embedding-8B
+      shm_size: 8g
+      env:
+        HF_HUB_OFFLINE: "1"
+        TRANSFORMERS_OFFLINE: "1"
+        NO_PROXY: 127.0.0.1,localhost
+        no_proxy: 127.0.0.1,localhost
+      extra_docker_args:
+        - --init
+        - --ipc=host
+        - --restart
+        - unless-stopped
+    profiles:
+      default:
+        description: Co-hosted Embedding service (8K context, 0.25 GPU mem)
+        device_ids: [0]
+        host_port: 31995
+        container_port: 8000
+        health_path: /health
+        models_path: /v1/models
+        serve_args:
+          - --model
+          - /models/Qwen3-Embedding-8B
+          - --served-model-name
+          - Qwen3-Embedding-8B
+          - --runner
+          - pooling
+          - --convert
+          - embed
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8000"
+          - --tensor-parallel-size
+          - "1"
+          - --max-model-len
+          - "8192"
+          - --gpu-memory-utilization
+          - "0.25"
+      standalone:
+        description: Standalone Embedding service (8K context, 0.90 GPU mem)
+        device_ids: [0]
+        host_port: 31995
+        container_port: 8000
+        health_path: /health
+        models_path: /v1/models
+        serve_args:
+          - --model
+          - /models/Qwen3-Embedding-8B
+          - --served-model-name
+          - Qwen3-Embedding-8B
+          - --runner
+          - pooling
+          - --convert
+          - embed
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8000"
+          - --tensor-parallel-size
+          - "1"
+          - --max-model-len
+          - "8192"
+          - --gpu-memory-utilization
+          - "0.90"

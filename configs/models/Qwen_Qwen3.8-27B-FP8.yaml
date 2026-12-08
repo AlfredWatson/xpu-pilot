@@ -1,0 +1,82 @@
+# Qwen3.8-27B-FP8 (vLLM) configuration for NVIDIA CUDA
+# Converted from tmp/start_qwen3_8_27b_fp8.sh, start_qwen3_8_27b_fp8_agent.sh & docker-compose.yml
+model_id: Qwen/Qwen3.8-27B-FP8
+display_name: Qwen3.8-27B-FP8
+source:
+  modelscope_repo: Qwen/Qwen3.8-27B-FP8
+  huggingface_repo: Qwen/Qwen3.8-27B-FP8
+  default_dir_name: Qwen3.8-27B-FP8
+
+platforms:
+  nvidia-cuda:
+    defaults:
+      engine: vllm
+      image: vllm/vllm-openai:v0.28.0
+      container_model_path: /models/Qwen3.8-27B-FP8
+      shm_size: 16g
+      env:
+        HF_HUB_OFFLINE: "1"
+        TRANSFORMERS_OFFLINE: "1"
+        NO_PROXY: 127.0.0.1,localhost
+        no_proxy: 127.0.0.1,localhost
+      extra_docker_args:
+        - --init
+        - --ipc=host
+        - --restart
+        - unless-stopped
+    profiles:
+      agent:
+        description: Chat + Agent tool-calling (262K context, 0.55 GPU mem for co-hosting with Embedding/Reranker)
+        device_ids: [0]
+        host_port: 30018
+        container_port: 8000
+        health_path: /health
+        models_path: /v1/models
+        serve_args:
+          - --model
+          - /models/Qwen3.8-27B-FP8
+          - --served-model-name
+          - Qwen3.8-27B-FP8
+          - --runner
+          - generate
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8000"
+          - --tensor-parallel-size
+          - "1"
+          - --max-model-len
+          - "262144"
+          - --max-num-seqs
+          - "128"
+          - --gpu-memory-utilization
+          - "0.55"
+          - --enable-auto-tool-choice
+          - --tool-call-parser
+          - qwen3_xml
+          - --override-generation-config
+          - '{"max_new_tokens":131072}'
+      chat:
+        description: Standalone Chat service (8K context, 0.90 GPU mem)
+        device_ids: [0]
+        host_port: 30018
+        container_port: 8000
+        health_path: /health
+        models_path: /v1/models
+        serve_args:
+          - --model
+          - /models/Qwen3.8-27B-FP8
+          - --served-model-name
+          - Qwen3.8-27B-FP8
+          - --runner
+          - generate
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8000"
+          - --tensor-parallel-size
+          - "1"
+          - --max-model-len
+          - "8192"
+          - --gpu-memory-utilization
+          - "0.90"
