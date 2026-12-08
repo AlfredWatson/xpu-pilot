@@ -7,6 +7,7 @@
 <!-- CHANGELOG_TABLE_START -->
 | Change ID | 日期 | 类型 | 关联 Plan | 修改摘要 | 详情记录 |
 | --- | --- | --- | --- | --- | --- |
+| `2026-12-08-03` | 2026-12-08 | `feat` | - | 新增 Qwen/Qwen-Image-2.1 (vLLM-Omni Ascend 910B) 模型配置并支持 org/model 嵌套权重扫描 | [2026-12-08-03-qwen-image-2-1-config-and-scanner.md](2026-12-08-03-qwen-image-2-1-config-and-scanner.md) |
 | `2026-12-08-02` | 2026-12-08 | `docs` | [`0002`](../plans/0002-agent-and-documentation-system.md) | 建立多 Agent 开发宪章（`AGENTS.md`）与 Plan/Progress/Change 文档追踪系统及自动化校验护栏 | [2026-12-08-02-agent-and-documentation-system.md](2026-12-08-02-agent-and-documentation-system.md) |
 | `2026-12-08-01` | 2026-12-08 | `feat` | [`0001`](../plans/0001-phase1-phase2-core-system.md) | 完成 XPU-Pilot 核心系统首批工程实现（后端、CLI、Web 控制台与测试套件） | [2026-12-08-01-initial-core-implementation.md](2026-12-08-01-initial-core-implementation.md) |
 <!-- CHANGELOG_TABLE_END -->

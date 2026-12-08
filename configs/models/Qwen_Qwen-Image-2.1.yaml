@@ -1,0 +1,135 @@
+# Qwen-Image-2.1 (vLLM-Omni) configuration for Huawei Ascend 910B
+# Converted from tmp/start_qwen_image_2_1*.sh & tmp/stop_qwen_image_2_1.sh
+model_id: Qwen/Qwen-Image-2.1
+display_name: Qwen-Image-2.1 (Omni)
+source:
+  modelscope_repo: Qwen/Qwen-Image-2.1
+  huggingface_repo: Qwen/Qwen-Image-2.1
+  default_dir_name: Qwen/Qwen-Image-2.1
+
+platforms:
+  ascend-910b:
+    defaults:
+      engine: vllm
+      image: quay.io/ascend/vllm-omni:v0.32.0
+      container_model_path: /models/Qwen-Image-2.1
+      shm_size: 16g
+      env:
+        VLLM_WORKER_MULTIPROC_METHOD: spawn
+        PYTORCH_NPU_ALLOC_CONF: expandable_segments:True
+      volumes:
+        - /usr/local/dcmi:/usr/local/dcmi:ro
+        - /etc/ascend_install.info:/etc/ascend_install.info:ro
+      extra_docker_args:
+        - --privileged
+        - --restart
+        - unless-stopped
+    profiles:
+      1npu:
+        description: Single Ascend 910B NPU (card 0)
+        device_ids: [0]
+        host_port: 8091
+        container_port: 8091
+        health_path: /health
+        models_path: /v1/models
+        env:
+          ASCEND_RT_VISIBLE_DEVICES: "0"
+        serve_args:
+          - vllm
+          - serve
+          - /models/Qwen-Image-2.1
+          - --omni
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8091"
+          - --served-model-name
+          - Qwen/Qwen-Image-2.1
+          - --num-gpus
+          - "1"
+          - --enforce-eager
+          - --trust-remote-code
+      2npu:
+        description: 2x Ascend 910B NPUs (cards 0-1) with Ulysses sequence parallelism
+        device_ids: [0, 1]
+        host_port: 8091
+        container_port: 8091
+        health_path: /health
+        models_path: /v1/models
+        env:
+          ASCEND_RT_VISIBLE_DEVICES: "0,1"
+        serve_args:
+          - vllm
+          - serve
+          - /models/Qwen-Image-2.1
+          - --omni
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8091"
+          - --served-model-name
+          - Qwen/Qwen-Image-2.1
+          - --num-gpus
+          - "2"
+          - --enforce-eager
+          - --trust-remote-code
+          - --ulysses-degree
+          - "2"
+          - --ulysses-mode
+          - strict
+      4npu:
+        description: 4x Ascend 910B NPUs (cards 0-3) with Ulysses sequence parallelism
+        device_ids: [0, 1, 2, 3]
+        host_port: 8091
+        container_port: 8091
+        health_path: /health
+        models_path: /v1/models
+        env:
+          ASCEND_RT_VISIBLE_DEVICES: "0,1,2,3"
+        serve_args:
+          - vllm
+          - serve
+          - /models/Qwen-Image-2.1
+          - --omni
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8091"
+          - --served-model-name
+          - Qwen/Qwen-Image-2.1
+          - --num-gpus
+          - "4"
+          - --enforce-eager
+          - --trust-remote-code
+          - --ulysses-degree
+          - "4"
+          - --ulysses-mode
+          - strict
+      4npu_slot2:
+        description: Second 4x Ascend 910B NPU replica (cards 4-7, port 8092) for 8-NPU dual-instance deployment
+        device_ids: [4, 5, 6, 7]
+        host_port: 8092
+        container_port: 8091
+        health_path: /health
+        models_path: /v1/models
+        env:
+          ASCEND_RT_VISIBLE_DEVICES: "4,5,6,7"
+        serve_args:
+          - vllm
+          - serve
+          - /models/Qwen-Image-2.1
+          - --omni
+          - --host
+          - 0.0.0.0
+          - --port
+          - "8091"
+          - --served-model-name
+          - Qwen/Qwen-Image-2.1
+          - --num-gpus
+          - "4"
+          - --enforce-eager
+          - --trust-remote-code
+          - --ulysses-degree
+          - "4"
+          - --ulysses-mode
+          - strict
